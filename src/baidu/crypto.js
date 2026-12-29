@@ -6,6 +6,7 @@
  */
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/=";
+const { media_kind } = require("../media_validation");
 
 /** G(e): string → byte array (charCodeAt) */
 function G(e) {
@@ -86,6 +87,21 @@ function timestamp_to_strtime2(timestamp) {
 }
 
 /**
+ * timestamp_to_strtime(timestamp): 转本地普通时间 YYYY:MM:DD HH:MM:SS (用于图片 media_info)
+ * 对应 Python: timestamp_to_strtime(timestamp)
+ */
+function timestamp_to_strtime(timestamp) {
+  const d = new Date(timestamp * 1000);
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, "0");
+  const day = String(d.getDate()).padStart(2, "0");
+  const h = String(d.getHours()).padStart(2, "0");
+  const min = String(d.getMinutes()).padStart(2, "0");
+  const s = String(d.getSeconds()).padStart(2, "0");
+  return `${y}:${m}:${day} ${h}:${min}:${s}`;
+}
+
+/**
  * getCreateTime(path): 获取文件最早的三个时间戳中的最小值（秒）
  * 对应 Python: getCreateTime(media_path)
  */
@@ -95,13 +111,20 @@ function getCreateTime(fs, stat) {
 
 /**
  * getMediaInfo_interface(filePath): 生成加密后的 media_info 字段
- * 对应 Python: getMediaInfo_interface(media_path)
+ * 图片对齐网页端 date_time 明文结构，视频补齐 duration/video 字段。
+ * 对应 Python: getMediaInfo(shoot_time, media_path) / getMediaInfo_interface(media_path)
  */
 function getMediaInfo_interface(filePath, fs) {
   const stat = fs.statSync(filePath);
   const shoot_time = getCreateTime(fs, stat);
   const fileSize = stat.size;
-  const media_info_str = `{"file":{"creation_time":"${timestamp_to_strtime2(shoot_time)}","file_size":${fileSize}}}`;
+  let media_info_str;
+  if (media_kind(filePath) === "photo") {
+    media_info_str = `{"width":0,"height":0,"orientation":1,"date_time":"${timestamp_to_strtime(shoot_time)}"}`;
+  } else {
+    // 视频对齐网页端结构，缺 duration/video 字段时服务端会忽略 creation_time
+    media_info_str = `{"file":{"creation_time":"${timestamp_to_strtime2(shoot_time)}","duration":0,"duration_ms":0,"file_size":${fileSize}},"video":{"width":0,"height":0}}`;
+  }
   return JencodeString(media_info_str);
 }
 
